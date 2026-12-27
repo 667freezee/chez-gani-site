@@ -3,7 +3,7 @@ name: Mise en ligne de chezgani.ch
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'outils/mettre_en_ligne.py', '.github/workflows/mise-en-ligne.yml']
+    paths: ['site/**', 'outils/**', '.github/workflows/mise-en-ligne.yml']
   workflow_dispatch:
 permissions:
   contents: write   # seulement pour noter le résultat sur la branche « etat »

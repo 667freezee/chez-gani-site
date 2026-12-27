@@ -33,7 +33,7 @@ def diagnostic():
     if ADRESSE.startswith('https'):
         c = subprocess.run(f'openssl s_client -connect {HOTE}:{PORT} -servername {HOTE} </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName 2>&1', shell=True, capture_output=True, text=True, timeout=40)
         d['certificat présenté'] = [x.strip() for x in c.stdout.split('\n') if x.strip()][:8]
-    for a in ('http://' + HOTE + '/', 'http://' + HOTE + '/maj.php', 'https://' + HOTE + '/') if ADRESSE == 'https://' + HOTE + '/' else ():
+    for a in ('http://' + HOTE + '/', 'https://' + HOTE + '/', 'https://' + HOTE + '/maj.php', 'https://www.' + HOTE + '/') if ADRESSE == 'https://' + HOTE + '/' else ():
         code, out, err = curl('-H', 'Accept: text/html', '-w', '\n%{http_code} %{redirect_url} %{size_download}', a); t = re.search(rb'<title>(.*?)</title>', out, re.S)
         d[a] = (out.decode('utf-8', 'replace').rpartition('\n')[2] + (' titre : ' + t.group(1).decode('utf-8', 'replace').strip()[:90] if t else '') + (' ' + err.split('\n')[0] if err else '')).strip()
     return d

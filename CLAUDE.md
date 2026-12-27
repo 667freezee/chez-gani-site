@@ -14,6 +14,8 @@ Ce dépôt est public : n'y mettre que ce que tout le monde peut lire. Aucun cod
    - `pas_relie` : `maj.php` n'est pas sur l'hébergement, ou l'hébergement n'a pas PHP (offre Starter). « site affiché » dit si la version envoyée à la main est la bonne.
    - `erreur` : voir `message` et `reponse`. Le site d'avant reste en ligne, sauf si le message dit autre chose.
 
+Pour refaire la vérification sans rien changer au site : noter la date et l'heure dans `outils/verifier.txt`, puis pousser.
+
 ## Où se trouve quoi
 
 - Horaires : le tableau `#horaires` et `openingHoursSpecification` dans le bloc `application/ld+json` (Google). Toujours changer les deux.
