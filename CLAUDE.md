@@ -11,7 +11,7 @@ Ce dépôt est public : n'y mettre que ce que tout le monde peut lire. Aucun cod
 5. Lire le résultat : `git fetch -q origin etat && git show FETCH_HEAD:etat.json`. Attendre que `commit` soit celui qui vient d'être poussé.
    - `en_ligne` : la nouvelle version est affichée, vérifiée fichier par fichier. Le dire seulement dans ce cas.
    - `sans_certificat` : installée, mais le certificat SSL du site n'est pas valable. Le restaurant doit l'installer dans le Manager Infomaniak (gratuit).
-   - `pas_relie` : `maj.php` n'est pas (ou plus) sur l'hébergement.
+   - `pas_relie` : `maj.php` n'est pas sur l'hébergement, ou l'hébergement n'a pas PHP (offre Starter). « site affiché » dit si la version envoyée à la main est la bonne.
    - `erreur` : voir `message` et `reponse`. Le site d'avant reste en ligne, sauf si le message dit autre chose.
 
 ## Où se trouve quoi
