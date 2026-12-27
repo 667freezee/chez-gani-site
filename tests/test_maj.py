@@ -1,6 +1,6 @@
 """Essai de la mise à jour automatique, sans rien envoyer sur Internet : vrai PHP pour l'hébergement, faux GitHub, vrai script de mise en ligne.
 Usage : python3 tests/test_maj.py [dossier-vues]   (demande php avec curl et zip)"""
-import http.server, io, json, os, re, shutil, socket, socketserver, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, zipfile
+import http.client, http.server, io, json, os, re, shutil, socket, socketserver, ssl, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request, zipfile
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); T = tempfile.mkdtemp(prefix='essai-maj-'); VUES = sys.argv[1] if len(sys.argv) > 1 else None; echecs = 0
 def check(c, m):
     global echecs; echecs += not c; print(('ok     ' if c else 'ÉCHEC  ') + m, flush=True)
@@ -87,6 +87,21 @@ try:
     GH['zip'] = archive({**LOCAL, 'index.html': b'<title>Autre</title>'}, C1); c, s, o = deployer(u3, C1); check(c == 1 and 'page d\'accueil' in s['reponse'], 'version refusée par l\'hébergement : ' + s['reponse'])
     GH['zip'] = archive({**LOCAL, 'index.html': LOCAL['index.html'] + b'<p>autre'}, C2); c, s, o = deployer(u3, C2); check(c == 1 and 'montre autre chose' in s['message'], 'le site montre autre chose : ' + s['message'])
     x = T + '/casse'; shutil.copytree(R + '/site', x); os.remove(x + '/assets/img/kebab-640.webp'); n = GH['demandes']; c, s, o = deployer(u3, C1, SITE=x); check(c == 1 and s['manque'] == ['assets/img/kebab-640.webp'] and GH['demandes'] == n, 'image oubliée : ' + s['message'])
+    # ---- certificat du site : pas valable (cas d'un site neuf), puis valable
+    pem = T + '/site.pem'; subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', pem + '.cle', '-out', pem], check=True, capture_output=True)
+    d7, u7 = hebergement('g'); vers = {'p': int(u7.split(':')[2].strip('/')), 'renvoi': False}
+    class Https(http.server.BaseHTTPRequestHandler):   # la porte https du même site
+        def log_message(self, *a): pass
+        def do_GET(self):
+            c = http.client.HTTPConnection('127.0.0.1', vers['p']); c.request('GET', self.path, headers={'Accept': self.headers.get('Accept', '*/*')}); x = c.getresponse(); b = x.read(); self.send_response(x.status); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+    class Renvoi(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self): self.send_response(301); self.send_header('Location', 'https://127.0.0.1/'); self.send_header('Content-Length', '0'); self.end_headers()
+    sec = socketserver.ThreadingTCPServer(('127.0.0.1', 0), Https); sec.daemon_threads = True; sec.handle_error = lambda *a: None; ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(pem, pem + '.cle'); sec.socket = ctx.wrap_socket(sec.socket, server_side=True, do_handshake_on_connect=False); threading.Thread(target=sec.serve_forever, daemon=True).start()
+    ren = socketserver.ThreadingTCPServer(('127.0.0.1', 0), Renvoi); ren.daemon_threads = True; threading.Thread(target=ren.serve_forever, daemon=True).start(); us = f'https://127.0.0.1:{sec.server_address[1]}/'
+    GH['zip'] = archive(LOCAL, C1); c, s, o = deployer(us, C1, ADRESSE_HTTP=u7); check(c == 0 and s['etat'] == 'sans_certificat' and meme(d7) and 'self-signed' in s['diagnostic']['certificat'] and any('127.0.0.1' in x for x in s['diagnostic']['certificat présenté']), 'certificat pas valable : le site est installé, et le souci est signalé — ' + s['message'])
+    c, s, o = deployer(us, C1, ADRESSE_HTTP=f'http://127.0.0.1:{ren.server_address[1]}/'); check(c == 1 and 'impose https' in s['message'] and s['secondes'] < 5, 'certificat pas valable et https imposé : ' + s['message'])
+    GH['zip'] = archive(LOCAL, C2); c, s, o = deployer(us, C2, CURL_CA_BUNDLE=pem); check(c == 0 and s['etat'] == 'en_ligne' and 'diagnostic' not in s, 'certificat valable : ' + s['message'])
     if VUES:
         from playwright.sync_api import sync_playwright
         os.makedirs(VUES, exist_ok=True); GH['zip'] = archive(LOCAL, C1)

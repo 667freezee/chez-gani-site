@@ -3,14 +3,16 @@
 
 Lancé par GitHub (.github/workflows/mise-en-ligne.yml). Aucun mot de passe : c'est l'hébergement qui vient chercher les fichiers (installation/maj.php).
 Le résultat est écrit dans etat.json, que le workflow pose sur la branche « etat » : Claude le lit là."""
-import html, json, os, re, subprocess, sys, tempfile, time, urllib.parse
+import html, json, os, re, socket, subprocess, sys, tempfile, time, urllib.parse
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE, ETAT = os.environ.get('SITE') or RACINE + '/site', os.environ.get('ETAT') or RACINE + '/etat.json'
 ADRESSE, COMMIT = os.environ.get('ADRESSE') or 'https://chezgani.ch/', os.environ.get('GITHUB_SHA', '')
+_u = urllib.parse.urlsplit(ADRESSE); HOTE, PORT, SOUCI = _u.hostname, _u.port or 443, ''   # SOUCI : ce qui ne va pas avec le certificat du site
 ESSAIS, PAUSE = int(os.environ.get('ESSAIS', 30)), float(os.environ.get('PAUSE', 16)); debut = time.time()
 
 
-def finir(quoi, message, code=0, **plus):   # quoi : en_ligne, pas_relie ou erreur
+def finir(quoi, message, code=0, **plus):   # quoi : en_ligne, sans_certificat, pas_relie ou erreur
+    if quoi != 'en_ligne': plus['diagnostic'] = diagnostic()
     r = {'commit': COMMIT[:7], 'etat': quoi, 'message': message, 'le': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), 'secondes': round(time.time() - debut), **plus}
     open(ETAT, 'w', encoding='utf-8').write(json.dumps(r, ensure_ascii=False, indent=1) + '\n')
     if os.environ.get('GITHUB_STEP_SUMMARY'): open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8').write(('✅ ' if quoi == 'en_ligne' else '⚠️ ') + message + '\n')
@@ -20,6 +22,30 @@ def finir(quoi, message, code=0, **plus):   # quoi : en_ligne, pas_relie ou erre
 def curl(*args):
     r = subprocess.run(['curl', '-q', '-sS', '--connect-timeout', '20', '--max-time', '120', '-A', 'chezgani.ch', *args], capture_output=True)
     return r.returncode, r.stdout, r.stderr.decode('utf-8', 'replace').strip()[:300]
+
+
+def diagnostic():
+    """Ce que l'on voit depuis Internet : adresse, certificat, page affichée. Rien de privé (etat.json est public)."""
+    d = {'certificat': SOUCI} if SOUCI else {}
+    for h in (HOTE, 'www.' + HOTE):
+        try: d['adresse ' + h] = sorted({x[4][0] for x in socket.getaddrinfo(h, 443, type=socket.SOCK_STREAM)})
+        except OSError as e: d['adresse ' + h] = str(e)
+    if ADRESSE.startswith('https'):
+        c = subprocess.run(f'openssl s_client -connect {HOTE}:{PORT} -servername {HOTE} </dev/null 2>/dev/null | openssl x509 -noout -subject -issuer -dates -ext subjectAltName 2>&1', shell=True, capture_output=True, text=True, timeout=40)
+        d['certificat présenté'] = [x.strip() for x in c.stdout.split('\n') if x.strip()][:8]
+    for a in ('http://' + HOTE + '/', 'http://' + HOTE + '/maj.php', 'https://' + HOTE + '/') if ADRESSE == 'https://' + HOTE + '/' else ():
+        code, out, err = curl('-H', 'Accept: text/html', '-w', '\n%{http_code} %{redirect_url} %{size_download}', a); t = re.search(rb'<title>(.*?)</title>', out, re.S)
+        d[a] = (out.decode('utf-8', 'replace').rpartition('\n')[2] + (' titre : ' + t.group(1).decode('utf-8', 'replace').strip()[:90] if t else '') + (' ' + err.split('\n')[0] if err else '')).strip()
+    return d
+
+
+def securise():
+    """Sans certificat valable, on continue en http : rien de secret ne passe (la page est publique), et l'hébergement prend les fichiers chez GitHub en https vérifié."""
+    global SOUCI
+    if ADRESSE.startswith('https'):
+        code, out, err = curl('-o', os.devnull, ADRESSE + 'robots.txt')
+        if code in (35, 51, 53, 58, 60, 77, 83): SOUCI = err.split('\n')[0]; return os.environ.get('ADRESSE_HTTP') or 'http' + ADRESSE[5:]
+    return ADRESSE
 
 
 def controler():
@@ -35,8 +61,9 @@ def installer():
     """maj.php répond avec le numéro de la version installée : on attend que ce soit la nôtre."""
     vu, refus = '', 0
     for essai in range(ESSAIS):
-        code, out, err = curl('-H', 'Accept: application/json', '-w', '\n%{http_code}', ADRESSE + 'maj.php'); corps, _, http = out.decode('utf-8', 'replace').rpartition('\n')
+        code, out, err = curl('-H', 'Accept: application/json', '-w', '\n%{http_code}', BASE + 'maj.php'); corps, _, http = out.decode('utf-8', 'replace').rpartition('\n')
         if http == '404': finir('pas_relie', 'chezgani.ch n\'est pas encore relié : maj.php n\'est pas sur l\'hébergement.')
+        if SOUCI and http in ('301', '302', '307', '308'): finir('erreur', 'Le certificat SSL de chezgani.ch n\'est pas valable et le site impose https : rien ne peut être mis en ligne.', 1)
         if '<?php' in corps: finir('erreur', 'PHP n\'est pas actif sur l\'hébergement : maj.php ne peut pas travailler.', 1)
         try: r = json.loads(corps)
         except ValueError: r = {}
@@ -51,15 +78,17 @@ def installer():
 def verifier(l):
     voulu = open(SITE + '/index.html', 'rb').read(); net = lambda b: re.sub(rb'\s+', b'', b); f = tempfile.mktemp()
     for essai in range(5):
-        code, out, err = curl('-L', '-H', 'Cache-Control: no-cache', '-o', f, '-w', '%{http_code}', f'{ADRESSE}?v={int(time.time())}'); page = open(f, 'rb').read() if os.path.exists(f) else b''
+        code, out, err = curl('-L', '-H', 'Cache-Control: no-cache', '-o', f, '-w', '%{http_code}', f'{BASE}?v={int(time.time())}'); page = open(f, 'rb').read() if os.path.exists(f) else b''
         if out == b'200' and net(page) == net(voulu): break
         if essai < 4: time.sleep(PAUSE)
     else:
         t = re.search(rb'<title>(.*?)</title>', page, re.S); finir('erreur', 'La nouvelle version est installée, mais chezgani.ch montre autre chose.', 1, reponse=out.decode() + ' ' + err, titre=t.group(1).decode('utf-8', 'replace').strip()[:120] if t else '', taille=[len(page), len(voulu)])
-    autres = [x for x in l if x != 'index.html']; code, out, err = curl('-w', '%{http_code} %{size_download}\\n', *[y for x in autres for y in ('-o', os.devnull, ADRESSE + urllib.parse.quote(x))])
+    autres = [x for x in l if x != 'index.html']; code, out, err = curl('-w', '%{http_code} %{size_download}\\n', *[y for x in autres for y in ('-o', os.devnull, BASE + urllib.parse.quote(x))])
     faux = [x + ' : ' + v for x, v in zip(autres, out.decode().split('\n')) if v != f"200 {os.path.getsize(SITE + '/' + x)}"]
     if faux or code: finir('erreur', 'La nouvelle page est en ligne, mais des images ou polices ne s\'affichent pas.', 1, fichiers=faux[:20], technique=err)
 
 
 if __name__ == '__main__':
-    l = controler(); r = installer(); verifier(l); finir('en_ligne', 'La nouvelle version est en ligne sur chezgani.ch.', fichiers=len(l), changes=r.get('changes'))
+    l = controler(); BASE = securise(); r = installer(); verifier(l); n = {'fichiers': len(l), 'changes': r.get('changes')}
+    if SOUCI: finir('sans_certificat', 'La nouvelle version est installée, mais le certificat SSL de chezgani.ch n\'est pas valable : les visiteurs voient un avertissement.', **n)
+    finir('en_ligne', 'La nouvelle version est en ligne sur chezgani.ch.', **n)
