@@ -1,0 +1,26 @@
+# À chaque modification du site sur la branche « main » : chezgani.ch prend la nouvelle version, puis on vérifie ce que voient les visiteurs.
+name: Mise en ligne de chezgani.ch
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', 'outils/mettre_en_ligne.py', '.github/workflows/mise-en-ligne.yml']
+  workflow_dispatch:
+permissions:
+  contents: write   # seulement pour noter le résultat sur la branche « etat »
+concurrency:
+  group: mise-en-ligne
+jobs:
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803   # v6.1.0
+      - name: Mettre en ligne et vérifier
+        run: python3 outils/mettre_en_ligne.py
+      - name: Noter le résultat
+        if: always()
+        run: |
+          test -f etat.json || echo '{"etat": "erreur", "message": "Le script ne s est pas termine."}' > etat.json
+          git config user.name 'Mise en ligne'; git config user.email 'noreply@github.com'
+          t=$(printf '100644 blob %s\tetat.json\n' "$(git hash-object -w etat.json)" | git mktree)
+          git push -qf origin "$(git commit-tree "$t" -m "Résultat pour ${GITHUB_SHA::7}"):refs/heads/etat"
