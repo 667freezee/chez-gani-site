@@ -23,7 +23,7 @@ Pour refaire la vérification sans rien changer au site : noter la date et l'heu
 - Carte et prix : sections `#menu`, `#sandwich`, `#tacos`, `#assiettes`, `#salade`, `#supplements`, `#pizzas`, `#froides`. Les prix des photos (`#plats` et la photo du haut) sont écrits à part.
   Ne changer un produit, un prix ou une composition que si le restaurant le demande. La même carte existe dans le système de commande et sur les supports imprimés : le signaler.
 - Une image ou une police remplacée prend un nouveau nom de fichier : les navigateurs gardent l'ancienne sous le même nom.
-- QR codes de table (autocollants A7, décembre 2026) : ils ouvrent `/?table#menu`. Cette adresse doit toujours marcher. Quand la commande à table sera en ligne sur commande.chezgani.ch, y renvoyer les visites avec `?table`.
+- QR codes de table (autocollants A7, décembre 2026) : `/?t=12#menu` pour les tables 1 à 50, `/?t#menu` sans numéro (un premier fichier avait `/?table#menu`). Ces adresses doivent toujours marcher. Quand la commande à table sera en ligne, renvoyer `?t=12` vers https://commande.chezgani.ch/t/12, `?t` et `?table` vers https://commande.chezgani.ch/.
 
 ## Style
 
