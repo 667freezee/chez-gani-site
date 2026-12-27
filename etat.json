@@ -1,0 +1,28 @@
+{
+ "commit": "ef28f93",
+ "etat": "pas_relie",
+ "message": "PHP n'est pas actif sur l'hébergement : maj.php est bien là, mais ne peut pas travailler.",
+ "le": "2026-12-27T15:41:02Z",
+ "secondes": 9,
+ "site affiché": "identique à la dernière version",
+ "diagnostic": {
+  "adresse chezgani.ch": [
+   "128.65.195.180"
+  ],
+  "adresse www.chezgani.ch": [
+   "128.65.195.180"
+  ],
+  "certificat présenté": [
+   "subject=CN = chezgani.ch",
+   "issuer=C = US, O = Let's Encrypt, CN = YR2",
+   "notBefore=Dec 27 14:17:39 2026 GMT",
+   "notAfter=Mar 27 14:17:38 2027 GMT",
+   "X509v3 Subject Alternative Name:",
+   "DNS:chezgani.ch, DNS:www.chezgani.ch"
+  ],
+  "http://chezgani.ch/": "200  50689 titre : Chez Gani · Kebab &amp; Pizza · Payerne",
+  "https://chezgani.ch/": "200  50689 titre : Chez Gani · Kebab &amp; Pizza · Payerne",
+  "https://chezgani.ch/maj.php": "200  7954 titre : Mise à jour du site",
+  "https://www.chezgani.ch/": "200  50689 titre : Chez Gani · Kebab &amp; Pizza · Payerne"
+ }
+}
